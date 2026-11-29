@@ -98,6 +98,14 @@ const L = await new Promise((resolve) => {
 
 // --- data files -----------------------------------------------------------
 
+const EPISODES = [4, 5, 6];
+const TITLES = {
+  4: 'Commander Keen 4: Secret of the Oracle',
+  5: 'Commander Keen 5: The Armageddon Machine',
+  6: 'Commander Keen 6: Aliens Ate My Baby Sitter!',
+};
+const SUBTITLES = { 4: 'Secret of the Oracle', 5: 'The Armageddon Machine', 6: 'Aliens Ate My Baby Sitter!' };
+
 /** The episode of a set of data files (by EGAGRAPH.CKn), 0 if none. */
 function episodeOf(names) {
   for (const n of names) {
@@ -107,131 +115,235 @@ function episodeOf(names) {
   return 0;
 }
 
-/** Data files served next to the page: data/files.json lists them. */
-async function servedData() {
-  try {
-    const r = await fetch('data/files.json', { cache: 'no-cache' });
-    if (!r.ok) return null;
-    const names = await r.json();
-    const files = new Map();
-    await Promise.all(
-      names.map(async (n) => {
-        const f = await fetch('data/' + encodeURIComponent(n));
-        if (f.ok) files.set(n, new Uint8Array(await f.arrayBuffer()));
-      }),
-    );
-    const ep = episodeOf(files.keys());
-    return ep ? { ep, files, source: 'from the server' } : null;
-  } catch {
-    return null;
-  }
+/** The episode a single data file belongs to (GAMEMAPS.CK5, KEEN6C.EXE ...), 0 if unknown. */
+function episodeOfFile(name) {
+  const m = /\.CK([456])$/i.exec(name) || /^KEEN([456])\w*\.EXE$/i.exec(name);
+  return m ? Number(m[1]) : 0;
 }
 
-/** Data files stored in this browser (episode `want` or any, Keen 4 first). */
-async function storedData(want) {
-  for (const ep of want ? [want] : [4, 5, 6]) {
+async function fetchFiles(dir, names) {
+  const files = new Map();
+  await Promise.all(
+    names.map(async (n) => {
+      const f = await fetch(dir + encodeURIComponent(n));
+      if (f.ok) files.set(n, new Uint8Array(await f.arrayBuffer()));
+    }),
+  );
+  return files;
+}
+
+/**
+ * Data files served next to the page (web/build.sh --data): data/files.json
+ * lists them, either {"4": [names in data/k4/], ...} or [names in data/].
+ */
+async function servedData() {
+  const out = {};
+  try {
+    const r = await fetch('data/files.json', { cache: 'no-cache' });
+    if (!r.ok) return out;
+    const list = await r.json();
+    const sets = Array.isArray(list) ? [['data/', list]] : Object.entries(list).map(([ep, names]) => [`data/k${ep}/`, names]);
+    for (const [dir, names] of sets) {
+      const files = await fetchFiles(dir, names);
+      const ep = episodeOf(files.keys());
+      // (title.png: the title screen extracted by build.sh)
+      if (ep) out[ep] = { ep, files, source: 'from the server', title: `${dir}title.png` };
+    }
+  } catch {}
+  return out;
+}
+
+/** Data files stored in this browser, per episode. */
+async function storedData() {
+  const out = {};
+  for (const ep of EPISODES) {
     const files = await idbPrefix(`k${ep}/d/`);
-    if (episodeOf(files.keys()) === ep) return { ep, files, source: 'stored in this browser' };
+    if (episodeOf(files.keys()) === ep) out[ep] = { ep, files, source: 'stored in this browser' };
   }
-  return null;
+  return out;
 }
 
 const DATA_FILE = /\.(CK[456]|EXE)$/i;
 const NOT_DATA = /^(CONFIG|SAVEGAM|DEMO)/i;
 
-/** Asks for the original data files (picked or dropped) and stores them. */
-function askForData(message) {
+/**
+ * Stores picked or dropped files, sorted into episodes by their names (so a
+ * folder holding several episodes adds all of them). Returns the episodes added.
+ */
+async function storeFiles(list) {
+  const byEp = {};
+  for (const f of list) {
+    const name = f.name.toUpperCase();
+    const ep = episodeOfFile(name);
+    if (!ep || !DATA_FILE.test(name) || NOT_DATA.test(name)) continue;
+    (byEp[ep] ||= new Map()).set(name, new Uint8Array(await f.arrayBuffer()));
+  }
+  const added = [];
+  for (const [ep, files] of Object.entries(byEp)) {
+    if (episodeOf(files.keys()) !== Number(ep)) continue;
+    for (const [n, d] of files) await idbPut(`k${ep}/d/${n}`, d);
+    added.push(Number(ep));
+  }
+  return added;
+}
+
+/** The files of a drop (folders included). */
+async function droppedFiles(e) {
+  const list = [];
+  const walk = async (entry) => {
+    if (entry.isFile) list.push(await new Promise((r) => entry.file(r)));
+    else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      for (;;) {
+        const entries = await new Promise((r) => reader.readEntries(r));
+        if (!entries.length) break;
+        for (const x of entries) await walk(x);
+      }
+    }
+  };
+  const entries = [...e.dataTransfer.items].map((item) => [item.webkitGetAsEntry && item.webkitGetAsEntry(), item.getAsFile()]);
+  for (const [entry, file] of entries) {
+    if (entry) await walk(entry);
+    else if (file) list.push(file);
+  }
+  return list;
+}
+
+// --- title screens (served as title.png, else rendered by the worker from the
+// data files) -------------------------------------------------------------
+
+const titleCache = new Map();
+let titleId = 0;
+async function servedTitle(url) {
+  try {
+    const r = await fetch(url);
+    if (r.ok) return await createImageBitmap(await r.blob());
+  } catch {}
+  return null;
+}
+function titleImage(d) {
+  if (!titleCache.has(d.files)) {
+    const id = ++titleId;
+    titleCache.set(
+      d.files,
+      (d.title ? servedTitle(d.title) : Promise.resolve(null)).then((img) => img || new Promise((resolve) => {
+        const on = (e) => {
+          if (e.data.type !== 'title' || e.data.id !== id) return;
+          worker.removeEventListener('message', on);
+          if (e.data.error) console.warn(`title screen of Keen ${d.ep}:`, e.data.error);
+          resolve(e.data.rgba ? new ImageData(new Uint8ClampedArray(e.data.rgba.buffer), 320, 200) : null);
+        };
+        worker.addEventListener('message', on);
+        worker.postMessage({ type: 'title', id, files: [...d.files] });
+      })),
+    );
+  }
+  return titleCache.get(d.files);
+}
+
+// --- the episode menu: a click on a title screen starts that episode --------
+// (a click or key press is needed anyway: browsers only play sound after one)
+
+function chooseEpisode(available, want, message) {
+  const any = Object.keys(available).length > 0;
   show(`
     <h1>Commander Keen</h1>
     ${message ? `<p class="error">${escapeHtml(message)}</p>` : ''}
-    <p>This needs the files of the original game, e.g. the shareware
-    <b>Commander Keen 4</b>: <code>EGAGRAPH.CK4</code>, <code>GAMEMAPS.CK4</code>,
-    <code>AUDIO.CK4</code> and <code>KEEN4E.EXE</code> (Keen 5 and 6 work too).</p>
+    <div class="episodes">
+      ${EPISODES.map((ep) => {
+        const d = available[ep];
+        return `
+        <div class="episode">
+          <button class="pick${d ? '' : ' missing'}" data-ep="${ep}" title="${escapeHtml(TITLES[ep])}">
+            ${d ? '<canvas width="320" height="200"></canvas>' : `<span class="none">Keen ${ep}<br><span class="small">add the game files</span></span>`}
+          </button>
+          <div class="name">Keen ${ep}: ${escapeHtml(SUBTITLES[ep])}</div>
+          <div class="small">${d ? `files ${d.source}${d.source.includes('browser') ? ` · <a href="#" data-forget="${ep}">remove</a>` : ''}` : '&nbsp;'}</div>
+        </div>`;
+      }).join('')}
+    </div>
+    <p class="small">${any ? 'Click a title screen to play (or arrow keys and Enter). ' : ''}This needs the files of the
+    original games, e.g. the shareware <b>Commander Keen 4</b>: <code>EGAGRAPH.CK4</code>, <code>GAMEMAPS.CK4</code>,
+    <code>AUDIO.CK4</code> and <code>KEEN4E.EXE</code>.</p>
     <p>
-      <label class="button">Choose the game folder<input id="pick-dir" type="file" webkitdirectory hidden></label>
+      <label class="button">Choose a game folder<input id="pick-dir" type="file" webkitdirectory hidden></label>
       <label class="button">Choose files<input id="pick-files" type="file" multiple hidden></label>
     </p>
-    <p class="small">…or drop them here. They stay in this browser (nothing is uploaded).</p>`);
+    <p class="small">…or drop them here (a folder with several episodes adds all of them). They stay in this browser
+    (nothing is uploaded).<br>Keyboard as in the original (arrows, Ctrl jump, Alt pogo, Space fire, F1 help).
+    Gamepads: press a button to connect one. F11 or a double click: fullscreen.</p>`);
+
+  for (const ep of EPISODES) {
+    const d = available[ep];
+    if (!d) continue;
+    const c = overlay.querySelector(`.pick[data-ep="${ep}"] canvas`);
+    titleImage(d).then((img) => {
+      if (img instanceof ImageData) c.getContext('2d').putImageData(img, 0, 0);
+      else if (img) c.getContext('2d').drawImage(img, 0, 0, 320, 200);
+      else c.replaceWith(Object.assign(document.createElement('span'), { className: 'none', textContent: `Keen ${ep}` }));
+    });
+  }
+
   return new Promise((resolve) => {
-    const take = async (list) => {
-      const files = new Map();
-      for (const f of list) {
-        const name = f.name.toUpperCase();
-        if (DATA_FILE.test(name) && !NOT_DATA.test(name)) files.set(name, new Uint8Array(await f.arrayBuffer()));
-      }
-      const ep = episodeOf(files.keys());
-      if (!ep) {
-        resolve(askForData('No EGAGRAPH.CK4, .CK5 or .CK6 among those files.'));
-        return;
-      }
-      for (const [n, d] of files) await idbPut(`k${ep}/d/${n}`, d);
-      resolve({ ep, files, source: 'stored in this browser' });
+    const done = (v) => {
+      removeEventListener('keydown', key);
+      overlay.ondragover = overlay.ondrop = null;
+      resolve(v);
     };
-    $('pick-dir').onchange = (e) => take(e.target.files);
-    $('pick-files').onchange = (e) => take(e.target.files);
+    const add = async (list) => {
+      const added = await storeFiles(list);
+      const stored = await storedData();
+      done(
+        chooseEpisode(
+          { ...stored, ...servedOnly },
+          added[0] || want,
+          added.length ? '' : 'No complete set of Keen 4, 5 or 6 files (EGAGRAPH.CKn and the others) among those.',
+        ),
+      );
+    };
+    const picks = [...overlay.querySelectorAll('.pick')];
+    for (const b of picks) {
+      const ep = Number(b.dataset.ep);
+      b.onclick = () => (available[ep] ? done(available[ep]) : $('pick-dir').click());
+    }
+    for (const a of overlay.querySelectorAll('[data-forget]')) {
+      a.onclick = async (e) => {
+        e.preventDefault();
+        const ep = Number(a.dataset.forget);
+        for (const n of available[ep].files.keys()) await idbDelete(`k${ep}/d/${n}`);
+        const rest = { ...available };
+        delete rest[ep];
+        done(chooseEpisode({ ...rest, ...servedOnly }, want));
+      };
+    }
+    $('pick-dir').onchange = (e) => add(e.target.files);
+    $('pick-files').onchange = (e) => add(e.target.files);
     overlay.ondragover = (e) => e.preventDefault();
     overlay.ondrop = async (e) => {
       e.preventDefault();
-      const list = [];
-      const walk = async (entry) => {
-        if (entry.isFile) list.push(await new Promise((r) => entry.file(r)));
-        else if (entry.isDirectory) {
-          const entries = await new Promise((r) => entry.createReader().readEntries(r));
-          for (const x of entries) await walk(x);
-        }
-      };
-      for (const item of e.dataTransfer.items) {
-        const entry = item.webkitGetAsEntry && item.webkitGetAsEntry();
-        if (entry) await walk(entry);
-        else if (item.getAsFile()) list.push(item.getAsFile());
-      }
-      take(list);
+      add(await droppedFiles(e));
     };
+    // arrow keys move between the title screens, 4/5/6 start an episode
+    const key = (e) => {
+      const i = picks.indexOf(document.activeElement);
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const n = i < 0 ? 0 : (i + (e.key === 'ArrowRight' ? 1 : picks.length - 1)) % picks.length;
+        picks[n].focus();
+      } else if (available[Number(e.key)]) {
+        e.preventDefault();
+        done(available[Number(e.key)]);
+      }
+    };
+    addEventListener('keydown', key);
+    const first = available[want] ? want : EPISODES.find((ep) => available[ep]);
+    (picks[EPISODES.indexOf(first)] || picks[0]).focus();
   });
 }
 
-const wantEp = Number(params.get('ep')) || 0;
-let data = (await servedData()) || (await storedData(wantEp)) || (await askForData());
-if (wantEp && data.ep !== wantEp) data = (await storedData(wantEp)) || data;
-
-const TITLES = {
-  4: 'Commander Keen 4: Secret of the Oracle',
-  5: 'Commander Keen 5: The Armageddon Machine',
-  6: 'Commander Keen 6: Aliens Ate My Baby Sitter!',
-};
+const servedOnly = await servedData();
+const data = await chooseEpisode({ ...(await storedData()), ...servedOnly }, Number(params.get('ep')) || 0);
 document.title = TITLES[data.ep];
-
-// --- start (a click or key press: browsers only play sound after one) --------
-
-await new Promise((resolve) => {
-  show(`
-    <h1>${escapeHtml(TITLES[data.ep])}</h1>
-    <p class="small">Data files ${data.source}${data.source.includes('browser') ? ' · <a href="#" id="other">use other files</a>' : ''}</p>
-    <p><button id="play" class="button big">Play</button></p>
-    <p class="small">Keyboard as in the original (arrows, Ctrl jump, Alt pogo, Space fire, F1 help).
-    Gamepads: press a button to connect one. F11 or a double click: fullscreen.</p>`);
-  const go = () => {
-    removeEventListener('keydown', key);
-    resolve();
-  };
-  const key = (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      go();
-    }
-  };
-  addEventListener('keydown', key);
-  $('play').onclick = go;
-  $('play').focus();
-  const other = $('other');
-  if (other)
-    other.onclick = async (e) => {
-      e.preventDefault();
-      removeEventListener('keydown', key);
-      for (const n of data.files.keys()) await idbDelete(`k${data.ep}/d/${n}`);
-      location.reload();
-    };
-});
 overlay.hidden = true;
 
 const ctrlSab = new SharedArrayBuffer(L.CONTROL_BYTES);
@@ -277,21 +389,34 @@ for (const [k, v] of params) {
   if (v) args.push(v);
 }
 
-worker.onmessage = (e) => {
+// (writes still running, awaited before the page reloads after quitting)
+const storing = new Set();
+const store = (p) => {
+  storing.add(p);
+  p.catch(() => {}).finally(() => storing.delete(p));
+};
+
+worker.onmessage = async (e) => {
   const m = e.data;
   switch (m.type) {
     case 'write':
       if (/^screenshots\//.test(m.path) || /^DEMO\d\./i.test(m.path)) download(m.path.split('/').pop(), m.data);
-      if (!/^screenshots\//.test(m.path)) idbPut(prefixW + m.path, m.data);
+      if (!/^screenshots\//.test(m.path)) store(idbPut(prefixW + m.path, m.data));
       break;
     case 'remove':
-      idbDelete(prefixW + m.path);
+      store(idbDelete(prefixW + m.path));
       break;
-    case 'quit':
-      if (document.fullscreenElement) document.exitFullscreen();
-      show(`<h1>${escapeHtml(TITLES[data.ep])}</h1><p><button class="button big" onclick="location.reload()">Play again</button></p>`);
+    case 'quit': {
+      // back to the episode menu (a fresh page: new worker and buffers),
+      // with the episode just played selected
       if (audioCtx) audioCtx.close();
+      show('<p>Loading…</p>');
+      await Promise.allSettled([...storing]);
+      const url = new URL(location.href);
+      url.searchParams.set('ep', data.ep);
+      location.replace(url);
       break;
+    }
     case 'error':
       fail(m.path);
   }

@@ -89,6 +89,30 @@ pub fn layout() -> Object {
     o
 }
 
+/// The title screen of the episode in `files` ([name, Uint8Array] pairs,
+/// like for `start`): 320x200 RGBA (opaque), or an error message. Used by
+/// the page's episode menu before a game starts (the files are put into a
+/// directory of their own and removed again).
+#[wasm_bindgen]
+pub fn title_image(files: Array) -> Result<Uint8Array, JsValue> {
+    let dir = Path::new("/title");
+    let mut names = Vec::new();
+    for pair in files.iter() {
+        let pair: Array = pair.into();
+        let (Some(name), data) = (pair.get(0).as_string(), Uint8Array::new(&pair.get(1))) else { continue };
+        let p = dir.join(name);
+        keen::vfs::insert(&p, data.to_vec());
+        names.push(p);
+    }
+    let data = GameData::load(dir);
+    for p in &names {
+        let _ = keen::vfs::remove_file(p);
+    }
+    let data = data.map_err(|e| JsValue::from_str(&e))?;
+    let rgba = keen::dump::title_rgba(&data).ok_or_else(|| JsValue::from_str("no title picture"))?;
+    Ok(Uint8Array::from(&rgba[..]))
+}
+
 /// Runs the game (until it quits; the worker blocks meanwhile).
 ///
 /// `files`: [name, Uint8Array] pairs relative to the data directory

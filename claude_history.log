@@ -86,3 +86,31 @@
 - build-pack.yml attaches its archives (all three episodes' data) to the
   release as commander-keen-rust-<tag>-<pack>-<os> (contents: write); the
   data is still only downloaded at build time, never committed.
+
+## Web: episode menu with the title screens
+- The page starts with three cards, the title screens of Keen 4, 5 and 6
+  (TITLEPICPIC rendered with the default EGA colours by the worker:
+  `title_image` in web/src/lib.rs, files in a temporary vfs dir); a click
+  (also arrows/Enter, keys 4/5/6) starts that episode, a card without data
+  opens the folder picker. Nothing derived from the data is committed.
+- Picked/dropped files are sorted into episodes by name (.CKn, KEENn*.EXE),
+  so a folder with several episodes adds all; per card "remove" for files
+  stored in the browser.
+- web/build.sh: --data repeatable, data/k<ep>/ + files.json
+  {"4":[...],...} (an old array still loads from data/).
+- Checked in Chrome headless: menu with served data, click on Keen 5
+  starts Keen 5, empty menu without data, adding Keen 6 via the file input.
+
+## Web: default data and title screen images
+- web/build.sh without --data serves ../KEEN4, ../KEEN5, ../KEEN6 (any
+  case, those found; --no-data for none) and writes each episode's title
+  screen as dist/data/k<ep>/title.png with the new native option
+  `--dump-title FILE` (`dump::title_rgba`, shared with the worker's
+  `title_image`). The menu loads title.png for served episodes and only
+  falls back to the worker for files added in the page.
+- Checked in Chrome headless (DevTools protocol): three title.png
+  requests, all three cards drawn.
+- Quitting the game in the browser returns to the episode menu (the page
+  reloads with ?ep=<episode> once the IndexedDB writes are done) instead
+  of the "Play again" page. Checked in Chrome headless: Keen 5, Esc, Esc,
+  Y -> menu with Keen 5 selected.

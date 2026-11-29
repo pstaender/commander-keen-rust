@@ -47,6 +47,7 @@ const USAGE: &str = "keenN [options]
                      recorded with F10+D (DEMOn.CKn), and exit
   --debug-shortcuts  enable the F10 debug keys (alias: --debug)
   --dump DIR         export the original graphics as PNG files and exit
+  --dump-title FILE  write the title screen as a 320x200 PNG and exit
   --export-sfx DIR   write the original sound effects as DIR/NN-adlib.wav
                      and DIR/NN-pc.wav and exit
   --headless         run without a window (testing)";
@@ -58,6 +59,7 @@ pub fn main(default_dir: &str) {
     let mut data_dir = PathBuf::from(default_dir);
     let mut data_given = false;
     let mut dump_dir: Option<PathBuf> = None;
+    let mut title_png: Option<PathBuf> = None;
     let mut midi_dir: Option<PathBuf> = None;
     let mut sfx_dir: Option<PathBuf> = None;
     let mut gfx_pack: Option<PathBuf> = None;
@@ -84,6 +86,7 @@ pub fn main(default_dir: &str) {
                 data_given = true;
             }
             "--dump" => dump_dir = Some(PathBuf::from(next(&mut i))),
+            "--dump-title" => title_png = Some(PathBuf::from(next(&mut i))),
             "--gfx-pack" => gfx_pack = Some(PathBuf::from(next(&mut i))),
             "--audio-pack" => audio_pack = Some(PathBuf::from(next(&mut i))),
             "--soundfont" => soundfont = Some(PathBuf::from(next(&mut i))),
@@ -209,6 +212,13 @@ pub fn main(default_dir: &str) {
     }
     if let Some(d) = midi_dir {
         export_midi(&data, &d, audio_pack.as_deref()).expect("MIDI export failed");
+        return;
+    }
+    if let Some(f) = title_png {
+        let rgba = crate::dump::title_rgba(&data).expect("no title picture");
+        let (w, h) = (crate::engine::video::SCREEN_W, crate::engine::video::SCREEN_H);
+        crate::dump::write_png(&f, w, h, &rgba).expect("writing the title screen failed");
+        println!("title screen written to {}", f.display());
         return;
     }
     if let Some(d) = dump_dir {

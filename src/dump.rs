@@ -36,6 +36,28 @@ pub fn image_rgba(img: &Image) -> Vec<u8> {
     v
 }
 
+/// The title screen (TITLEPICPIC, src/game/demo.rs) with the default EGA
+/// colours: 320x200 RGBA. Used by `--dump-title` and the browser's episode
+/// menu.
+pub fn title_rgba(data: &GameData) -> Option<Vec<u8>> {
+    use crate::assets::Episode;
+    let chunk = match data.episode {
+        Episode::K4 => 0x65,
+        Episode::K5 => 0x58,
+        Episode::K6 => 34,
+    };
+    let pic = data.gfx.pics.get(chunk - data.layout.startpics())?;
+    let (w, h) = (crate::engine::video::SCREEN_W, crate::engine::video::SCREEN_H);
+    let mut rgba = vec![0u8; w * h * 4];
+    for y in 0..h.min(pic.height) {
+        for x in 0..w.min(pic.width) {
+            let c = EGA_RGB[(pic.get(x, y) & 15) as usize];
+            rgba[(y * w + x) * 4..][..4].copy_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, c as u8, 255]);
+        }
+    }
+    Some(rgba)
+}
+
 fn save(dir: &Path, name: &str, img: &Image) {
     if img.width == 0 || img.height == 0 {
         return;
