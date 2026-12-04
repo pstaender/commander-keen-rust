@@ -11,13 +11,16 @@ pub const EGA_RGB: [u32; 16] = [
 ];
 
 pub fn write_png(path: &Path, w: usize, h: usize, rgba: &[u8]) -> std::io::Result<()> {
-    let f = std::fs::File::create(path)?;
-    let mut enc = png::Encoder::new(std::io::BufWriter::new(f), w as u32, h as u32);
-    enc.set_color(png::ColorType::Rgba);
-    enc.set_depth(png::BitDepth::Eight);
-    let mut wr = enc.write_header().map_err(std::io::Error::other)?;
-    wr.write_image_data(rgba).map_err(std::io::Error::other)?;
-    Ok(())
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, w as u32, h as u32);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut wr = enc.write_header().map_err(std::io::Error::other)?;
+        wr.write_image_data(rgba).map_err(std::io::Error::other)?;
+    }
+    // (through the VFS: in the browser screenshots are offered as downloads)
+    crate::vfs::write(path, &out)
 }
 
 pub fn image_rgba(img: &Image) -> Vec<u8> {
@@ -31,6 +34,28 @@ pub fn image_rgba(img: &Image) -> Vec<u8> {
         }
     }
     v
+}
+
+/// The title screen (TITLEPICPIC, src/game/demo.rs) with the default EGA
+/// colours: 320x200 RGBA. Used by `--dump-title` and the browser's episode
+/// menu.
+pub fn title_rgba(data: &GameData) -> Option<Vec<u8>> {
+    use crate::assets::Episode;
+    let chunk = match data.episode {
+        Episode::K4 => 0x65,
+        Episode::K5 => 0x58,
+        Episode::K6 => 34,
+    };
+    let pic = data.gfx.pics.get(chunk - data.layout.startpics())?;
+    let (w, h) = (crate::engine::video::SCREEN_W, crate::engine::video::SCREEN_H);
+    let mut rgba = vec![0u8; w * h * 4];
+    for y in 0..h.min(pic.height) {
+        for x in 0..w.min(pic.width) {
+            let c = EGA_RGB[(pic.get(x, y) & 15) as usize];
+            rgba[(y * w + x) * 4..][..4].copy_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, c as u8, 255]);
+        }
+    }
+    Some(rgba)
 }
 
 fn save(dir: &Path, name: &str, img: &Image) {

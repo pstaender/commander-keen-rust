@@ -115,6 +115,7 @@ case-insensitively.
 | `--demo N\|FILE` | play the original demo N (0–3, 4 = high score screen), or a demo file recorded with F10+D, and exit |
 | `--debug-shortcuts` | enable the F10 debug keys (alias `--debug`) |
 | `--dump DIR` | export all original graphics as PNG files and exit |
+| `--dump-title FILE` | write the title screen as a 320x200 PNG and exit |
 | `--export-sfx DIR` | export all original sound effects as `DIR/NN-adlib.wav` and `DIR/NN-pc.wav` and exit (e.g. to compare with an audio pack) |
 | `--headless` | run without a window (automated testing) |
 
@@ -260,6 +261,12 @@ default, left / right).
   SAVE STATE) (not with `--classic`).
 - Settings (sound mode, key bindings, gamepad) and high scores are stored in
   `config.txt` in the data directory, so each episode has its own.
+
+## Web browser (WebAssembly)
+
+`web/` builds the game for the browser (`web/build.sh`, then
+`node web/serve.mjs`); building, options and how it works are described in
+[web/README.md](web/README.md).
 
 ## Widescreen
 

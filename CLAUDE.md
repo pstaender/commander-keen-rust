@@ -47,6 +47,13 @@ runtime and are never committed.
   `act1-3.rs` (the episode's actors), `states.rs` (GENERATED with
   `EP=N python3 -I tools/gen_states.py` from the state records in the
   executable; names in `tools/states_kN.py` and `tools/states_kN_<module>.py`).
+- `src/vfs.rs` – the files the game reads/writes (data, saves, config.txt,
+  demos, screenshots): `std::fs` natively, in memory in the browser
+  (`web/CLAUDE.md`). Use it, not `std::fs`, in
+  game code; also `vfs::now_since_epoch` (SystemTime panics on wasm) and
+  `Sys::sleep_ms` (no `thread::sleep`).
+- `web/` – browser build (crate `keen-web`, WebAssembly); its notes are
+  in `web/CLAUDE.md`, user docs in `web/README.md`.
 - `src/cli.rs` – the command line, shared by `src/bin/keen4.rs`,
   `keen5.rs`, `keen6.rs`. Without `--data` the data directory is also
   looked up next to the executable, in `data/` there and in a macOS app
@@ -162,7 +169,7 @@ runtime and are never committed.
   New non-original features should respect it.
 - In-game help: every new or changed feature also goes into the help
   pages about this version (`NEW_HELP` in src/game/text.rs, F1 in Keen 4/5,
-  hand on the HELP! title), together with README.md. Check the pages for
+  hand on the HELP! title), together with README.md (browser: web/README.md). Check the pages for
   outdated information when features change, and that each page still
   fits on the screen (headless screenshots of the help).
 - Original globals live in `Game` (src/game/mod.rs); module-private globals
@@ -171,7 +178,8 @@ runtime and are never committed.
 
 ## Build / run
 - `cargo build --release` (game), `cargo build --release --workspace`
-  (game + editor)
+  (game + editor), `web/build.sh` (browser,
+  see `web/README.md`)
 - `./target/release/keen4|keen5|keen6 [--data DIR]` (options: `--help`)
 - Testing without a window: `--headless`, env `KEEN_SHOT_DIR=dir
   KEEN_SHOT_EVERY=n KEEN_MAX_FRAMES=n` saves PNG frames; `--demo N` replays
