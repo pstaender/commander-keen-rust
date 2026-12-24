@@ -1,6 +1,7 @@
 //! Christmas mode (`--xmas`, not in the original): a Santa hat on Keen's
-//! helmet and slow snowfall in the levels. Only drawing: nothing here
-//! touches the game's state or its random numbers, so demos stay in sync.
+//! helmet and slow snowfall in the levels and on the world map. Only
+//! drawing: nothing here touches the game's state or its random numbers, so
+//! demos stay in sync.
 //!
 //! The hat is drawn on top of Keen's sprites (whatever the graphics pack or
 //! the player's colors) at a position given per sprite; the snow is a
@@ -22,7 +23,8 @@ enum HatKind {
     Small,
 }
 
-/// Sprite number, middle and top of the helmet in the sprite, hat.
+/// Sprite number, middle and top of the helmet in the sprite (higher where
+/// Keen looks up, so that the hat leaves his eyes free), hat.
 type Hat = (u16, i8, i8, HatKind);
 
 /// Keen in the levels (sprite numbers of Keen 6, see `hat_of`).
@@ -30,16 +32,16 @@ const KEEN: &[Hat] = &[
     (6, 12, 0, Right), (7, 15, 1, Right), (8, 14, 1, Right), (9, 11, 1, Right), (10, 14, 1, Right),
     (11, 9, 0, Right), (12, 9, 0, Right), (13, 13, 0, Right), (14, 12, 0, Left), (15, 8, 1, Left),
     (16, 9, 1, Left), (17, 12, 1, Left), (18, 9, 1, Left), (19, 14, 0, Left), (20, 14, 0, Left),
-    (21, 12, 0, Left), (22, 12, 0, Right), (23, 12, 0, Right), (24, 12, 0, Right), (25, 11, 1, Right),
+    (21, 12, 0, Left), (22, 12, -3, Right), (23, 12, 0, Right), (24, 12, 0, Right), (25, 11, -1, Right),
     (26, 12, 0, Right), (27, 12, 0, Right), (28, 10, 0, Right), (29, 9, 0, Right), (30, 13, -2, Right),
     (31, 15, 0, Right), (32, 15, 0, Right), (33, 14, 0, Right), (34, 13, 0, Right), (35, 12, 0, Right),
-    (36, 12, 0, Right), (37, 15, 0, Right), (38, 9, 0, Right), (39, 12, 0, Right), (43, 19, 1, Left),
-    (44, 19, 0, Left), (45, 15, 0, Right), (46, 13, 8, Right), (47, 11, 8, Right), (48, 12, 1, Right),
+    (36, 12, 0, Right), (37, 15, 0, Right), (38, 9, 0, Right), (39, 12, -1, Right), (43, 19, 1, Left),
+    (44, 19, 0, Left), (45, 15, 0, Right), (46, 13, 6, Right), (47, 11, 6, Right), (48, 12, 1, Right),
     (49, 12, 1, Right), (56, 10, 1, Right), (57, 10, 1, Right), (58, 12, 1, Right), (59, 12, 1, Right),
     (60, 9, 0, Right), (61, 13, 0, Left), (62, 17, 0, Right), (63, 12, 1, Left), (64, 12, 1, Left),
-    (65, 12, 1, Left), (66, 13, 8, Left), (67, 10, 8, Right), (68, 10, 0, Right), (69, 14, 0, Left),
-    (70, 21, 2, Left), (71, 12, 1, Right), (72, 14, 0, Right), (73, 14, 0, Right), (74, 14, 2, Right),
-    (75, 13, 0, Right), (76, 13, 0, Right), (77, 10, 4, Right), (78, 6, 4, Left), (79, 11, 3, Right),
+    (65, 12, 1, Left), (66, 13, 6, Left), (67, 10, 6, Right), (68, 10, 0, Right), (69, 14, 0, Left),
+    (70, 21, 0, Left), (71, 12, 1, Right), (72, 14, 0, Right), (73, 14, 0, Right), (74, 14, 2, Right),
+    (75, 13, 0, Right), (76, 13, 0, Right), (77, 10, 4, Right), (78, 6, 4, Left), (79, 11, 1, Right),
     (80, 4, 8, LieLeft), (81, 17, 0, Right), (82, 7, 0, Right), (83, 10, 1, Left), (84, 19, 7, LieRight),
     (85, 6, 0, Left), (86, 9, 0, Left), (87, 12, 1, Right), (88, 11, 1, Right), (89, 11, 1, Left),
     (90, 12, 1, Left),
@@ -77,21 +79,21 @@ const MAP6: &[Hat] = &[
     (181, 11, 4, Small),
 ];
 
-/// Hat pictures: K black, R red, D dark red, W white, G gray.
+/// Hat pictures: K black, R red, D dark red, W white. The hat starts where
+/// the helmet does and ends above the eyes.
 const BIG: &[&str] = &[
-    ".....KKKKK.....",
-    "...KKRRRRRKK...",
-    "..KRRRRRRRRRK..",
+    "....KKKKKKK....",
+    "..KKRRRRRRRKK..",
     ".KRRDRRRRRRRRK.",
-    "KWWKDDRRRRRRRK.",
+    "KWWKDDRRRRRRRRK",
     "WWWWKWWWWWWWWWK",
     "KWWKWWWWWWWWWWW",
-    ".KKKGWWGWWGWWGK",
+    ".KK............",
 ];
 const SMALL: &[&str] = &["...KKKK...", ".KKRRRRK..", "WWKRRRRRK.", "WWKWWWWWWK", ".KWWWWWWWW"];
 /// the pixel of BIG / SMALL that is placed on the helmet's middle and top
-const BIG_AT: (i32, i32) = (9, 4);
-const SMALL_AT: (i32, i32) = (5, 1);
+const BIG_AT: (i32, i32) = (9, 1);
+const SMALL_AT: (i32, i32) = (5, 0);
 
 /// Keen's sprites leaving through a door get darker (number in `KEEN`,
 /// brightness of the hat in percent).
@@ -132,7 +134,6 @@ pub fn draw_hat(s: &mut Surface, episode: u32, idx: usize, px: i32, py: i32, whi
                 b'R' => 0xff5555,
                 b'D' => 0xaa0000,
                 b'W' => 0xffffff,
-                b'G' => 0xaaaaaa,
                 _ => continue,
             };
             let rgb = if white { 0xffffff } else { [16, 8, 0].iter().fold(0, |o, &b| o | (((rgb >> b) & 0xff) * shade / 100) << b) };

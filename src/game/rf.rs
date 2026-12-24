@@ -822,7 +822,7 @@ impl Game {
             i += 1;
         }
         // (before the masking: no snow beyond the room's walls)
-        if self.opts.xmas && self.ca_mapon > 0 {
+        if self.opts.xmas && self.ca_mapon >= 0 {
             let (cx, cy) = (self.cam.originxglobal >> 4, self.cam.originyglobal >> 4);
             xmas::draw_snow(&mut self.sys.surface, self.rf.snow_time, cx, cy);
         }

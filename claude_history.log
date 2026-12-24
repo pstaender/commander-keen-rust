@@ -99,3 +99,6 @@
 - Round flakes: anti-aliased discs, and with --xmas the picture is drawn at
   scale 4 or more (MIN_SCALE; also with a low resolution pack, whose images
   are enlarged). 4.7 ms per frame at 852x400 (zoom 50), demos identical.
+- Snow on the world map, too; the hat is flatter and sits lower: it starts
+  at the top of the helmet and ends above the eyes.
+  Where Keen looks up (or shrugs, shoots up) it sits higher, off his eyes.

@@ -32,7 +32,7 @@ const USAGE: &str = "keenN [options]
                      (gamepad save/load state, load menu page 2, F2/F3)
                      and no extended options
   --xmas             Christmas mode: Keen wears a Santa hat and it snows in
-                     the levels (not with --classic)
+                     the levels and on the map (not with --classic)
   --classic-view     keep the original 320x200 play field (otherwise it
                      widens to the window's shape, e.g. 16:9)
   --system-shortcuts keep the macOS keyboard shortcuts (Ctrl+arrows switch
