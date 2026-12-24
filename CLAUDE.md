@@ -179,6 +179,14 @@ runtime and are never committed.
   OPTIONS card in place of END GAME, which moves into that card, F2/F3,
   inventory box).
   New non-original features should respect it.
+- `--xmas` (`Options::xmas`, `src/engine/xmas.rs`, off with `--classic`):
+  Santa hat on Keen's sprites (`draw_hat`, position per sprite number in
+  `KEEN`/`MAPn`, drawn right after the sprite in `draw_sprite_slot`) and
+  snow in the levels (`draw_snow`, `RfState::snow_time`; not on the world
+  map). Drawing only: no game state or game random numbers, demos stay in
+  sync. The surface scale is raised to at least `xmas::MIN_SCALE` (cli.rs;
+  graphics and pack images are enlarged by `Gfx::new`) so the flakes are
+  round; the browser stays at scale 1 (soft-edged pixels).
 - In-game help: every new or changed feature also goes into the help
   pages about this version (`NEW_HELP` in src/game/text.rs, F1 in Keen 4/5,
   hand on the HELP! title), together with README.md. Check the pages for

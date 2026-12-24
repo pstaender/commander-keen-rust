@@ -151,6 +151,7 @@ Here are some new command line parameters:
   {K} --window-scale 4  (Make the window four times as big.)
   {K} --classic-view  (Keep the original narrow view.)
   {K} --classic  (Play the game just as it was in 1991, with none of the new features.)
+  {K} --xmas  (Merry Christmas! Santa hats and snow.)
 ^P
 {D}{H}COMMAND LINE PARAMETERS (cont'd.)
 {B}

@@ -111,6 +111,16 @@ fn load_png(path: &Path) -> Option<Tex> {
     Some(Tex::from_rgba(w, h, &rgba))
 }
 
+/// `t` with every pixel `n` times as wide and high.
+fn enlarge(t: Tex, n: usize) -> Tex {
+    if n == 1 {
+        return t;
+    }
+    let (w, h) = (t.w * n, t.h * n);
+    let px = (0..w * h).map(|i| t.px[i / w / n * t.w + i % w / n]).collect();
+    Tex { w, h, px, has_alpha: t.has_alpha }
+}
+
 pub fn pack_scale(dir: &Path) -> usize {
     std::fs::read_to_string(dir.join("pack.txt"))
         .ok()
@@ -122,15 +132,18 @@ pub fn pack_scale(dir: &Path) -> usize {
 }
 
 impl Gfx {
+    /// `scale`: a multiple of the pack's scale; its images are enlarged.
     pub fn new(g: &EgaGraph, scale: usize, pack: Option<&Path>) -> Gfx {
+        let ps = pack.map_or(scale, pack_scale);
+        debug_assert!(scale % ps == 0);
         let pack: Option<PathBuf> = pack.map(|p| p.to_path_buf());
         let conv = |img: &Image, rel: String| -> Tex {
             if let Some(p) = &pack {
                 if let Some(t) = load_png(&p.join(&rel)) {
-                    if t.w == img.width * scale && t.h == img.height * scale {
-                        return t;
+                    if t.w == img.width * ps && t.h == img.height * ps {
+                        return enlarge(t, scale / ps);
                     }
-                    eprintln!("pack: {} has wrong size {}x{}, expected {}x{}", rel, t.w, t.h, img.width * scale, img.height * scale);
+                    eprintln!("pack: {} has wrong size {}x{}, expected {}x{}", rel, t.w, t.h, img.width * ps, img.height * ps);
                 }
             }
             Tex::from_image(img, scale)

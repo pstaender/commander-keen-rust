@@ -86,3 +86,16 @@
 - build-pack.yml attaches its archives (all three episodes' data) to the
   release as commander-keen-rust-<tag>-<pack>-<os> (contents: write); the
   data is still only downloaded at build time, never committed.
+
+## 2026-12-24 Christmas mode (--xmas)
+- src/engine/xmas.rs: Santa hat drawn over Keen's sprites (own pixel art,
+  position / direction per sprite number; Keen's sprites are the same in all
+  episodes but for one extra in Keen 4 (35) and Keen 5 (37)), so it works
+  with every player color and graphics pack; small hat for the world map
+  Keen, darker while he leaves through a door.
+- Snow in the levels: flakes are a function of time and camera (size,
+  speed, sway, opacity and parallax per flake), drawn before the rooms are
+  masked. No game state touched. Off with --classic.
+- Round flakes: anti-aliased discs, and with --xmas the picture is drawn at
+  scale 4 or more (MIN_SCALE; also with a low resolution pack, whose images
+  are enlarged). 4.7 ms per frame at 852x400 (zoom 50), demos identical.

@@ -104,6 +104,7 @@ case-insensitively.
 | `--no-fullscreen` | start in a window; by default the game starts fullscreen, also with `--classic` |
 | `--no-aspect` | don't stretch 320×200 to 4:3 |
 | `--classic` | the game as it was: no widescreen (play field, intro, menu), no MIDI music, no volume settings, no autosave and no quick save (gamepad save/load state, load menu page 2, F2/F3), no extended options |
+| `--xmas` | Christmas mode: Keen wears a Santa hat and it snows slowly in the levels (only drawing, the game plays the same; not with `--classic`) |
 | `--classic-view` | keep the original 320×200 play field instead of widening it to the screen (and no zoom) |
 | `--zoom PERCENT` | play field zoom: `100`, `75` (default) or `50` (see [Zoom](#zoom)) |
 | `--no-auto-save` | turn off the autosave (every 5 s to `saves/AUTOSAVE.CKn`; after a crash, kill or quit the game offers to resume it at the next start) |
@@ -295,7 +296,7 @@ and recorded demos are downloaded.
   version. `?paddebug` logs the pads and their buttons/axes to the console.
 - Options go in the URL like the command line: `?classic`,
   `?zoom=50`, `?level=3&difficulty=hard`, `?nosound`, `?no-aspect`,
-  `?classic-view`, `?no-auto-save`, `?debug`.
+  `?classic-view`, `?no-auto-save`, `?xmas`, `?debug`.
 - Not in the browser: MIDI MUSIC (no SoundFont), `--audio-pack` and
   `--gfx-pack`.
 

@@ -12,3 +12,4 @@ pub mod sys;
 #[path = "sys_web.rs"]
 pub mod sys;
 pub mod video;
+pub mod xmas;

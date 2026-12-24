@@ -185,6 +185,19 @@ impl Surface {
         }
     }
 
+    /// Fills a rectangle in physical pixels, mixed into the picture with
+    /// `alpha` (0..=255).
+    pub fn fill_phys(&mut self, x: i32, y: i32, w: i32, h: i32, rgb: u32, alpha: u32) {
+        let (cx0, cy0, cx1, cy1) = self.clip;
+        for yy in y.max(cy0)..(y + h).min(cy1) {
+            for xx in x.max(cx0)..(x + w).min(cx1) {
+                let d = &mut self.px[yy as usize * self.w + xx as usize];
+                let mix = |b: u32| (((rgb >> b) & 0xff) * alpha + ((*d >> b) & 0xff) * (255 - alpha)) / 255;
+                *d = 0xff00_0000 | mix(16) << 16 | mix(8) << 8 | mix(0);
+            }
+        }
+    }
+
     /// Draws a texture with its top-left corner at logical (x, y).
     pub fn blit(&mut self, t: &Tex, x: i32, y: i32) {
         let s = self.scale as i32;

@@ -46,4 +46,7 @@ pub struct Options {
     /// no_auto_save, no quick save (gamepad save/load state, the load menu's
     /// second page, F2/F3), no extended mode, no MIDI music and no volume bars
     pub classic: bool,
+    /// --xmas: Christmas mode, Keen wears a Santa hat and it snows in the
+    /// levels (`engine::xmas`; only drawing, off with --classic)
+    pub xmas: bool,
 }

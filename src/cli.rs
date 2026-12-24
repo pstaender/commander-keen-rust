@@ -31,6 +31,8 @@ const USAGE: &str = "keenN [options]
                      volume settings, no autosave and no quick save
                      (gamepad save/load state, load menu page 2, F2/F3)
                      and no extended options
+  --xmas             Christmas mode: Keen wears a Santa hat and it snows in
+                     the levels (not with --classic)
   --classic-view     keep the original 320x200 play field (otherwise it
                      widens to the window's shape, e.g. 16:9)
   --system-shortcuts keep the macOS keyboard shortcuts (Ctrl+arrows switch
@@ -98,6 +100,7 @@ pub fn main(default_dir: &str) {
             "--no-fullscreen" => fullscreen = false,
             "--classic-view" => opts.classic_view = true,
             "--classic" => opts.classic = true,
+            "--xmas" => opts.xmas = true,
             "--no-auto-save" => opts.no_auto_save = true,
             "--zoom" => {
                 let v = next(&mut i);
@@ -140,6 +143,7 @@ pub fn main(default_dir: &str) {
     if opts.classic {
         opts.classic_view = true;
         opts.no_auto_save = true;
+        opts.xmas = false;
     }
     // extended mode (EXTENDED OPTIONS in the main menu, F2/F3 quick save/load,
     // inventory box) is on unless --classic
@@ -220,6 +224,8 @@ pub fn main(default_dir: &str) {
         gfx_pack = find_bundled_gfx_pack();
     }
     let scale = gfx_pack.as_deref().map(pack_scale).unwrap_or(1);
+    // Christmas mode: fine enough for round snowflakes
+    let scale = if opts.xmas { scale * crate::engine::xmas::MIN_SCALE.div_ceil(scale) } else { scale };
     let gfx = Gfx::new(&data.gfx, scale, gfx_pack.as_deref());
     if !opts.classic && soundfont.is_none() {
         soundfont = crate::engine::sound::find_soundfont(&data_dir);

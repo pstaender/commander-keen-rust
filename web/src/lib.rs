@@ -154,6 +154,7 @@ fn parse_args(args: &[String]) -> (Options, bool, bool) {
         match a.as_str() {
             "--classic" => opts.classic = true,
             "--classic-view" => opts.classic_view = true,
+            "--xmas" => opts.xmas = true,
             "--no-auto-save" => opts.no_auto_save = true,
             "--nosound" => sound = false,
             "--no-aspect" => aspect = false,
@@ -182,6 +183,7 @@ fn parse_args(args: &[String]) -> (Options, bool, bool) {
     if opts.classic {
         opts.classic_view = true;
         opts.no_auto_save = true;
+        opts.xmas = false;
     }
     opts.cheatmode = !opts.classic;
     (opts, sound, aspect)

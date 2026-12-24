@@ -6,6 +6,7 @@
 
 use super::defs::*;
 use super::Game;
+use crate::engine::xmas;
 use super::consts::{NUMTILE16, NUMTILE16M, STARTSPRITES};
 
 pub const PRIORITIES: i32 = 4;
@@ -176,6 +177,8 @@ pub struct RfState {
     pub hook: Option<fn(&mut Game)>,
     /// drawn after the tiles, before the sprites (master screen drawing)
     pub bg_hook: Option<fn(&mut Game)>,
+    /// --xmas: how long it has been snowing, in tics (not in the original)
+    pub snow_time: i32,
 }
 
 impl Default for RfState {
@@ -190,6 +193,7 @@ impl Default for RfState {
             order: 0,
             hook: None,
             bg_hook: None,
+            snow_time: 0,
         }
     }
 }
@@ -716,6 +720,9 @@ impl Game {
                 let py = (gpy - (self.cam.originyglobal >> 4)) as i16 as i32;
                 let tex = if s.alt > 0 { &st.alt[(s.alt as usize - 1).min(2)] } else { &st.tex };
                 self.sys.surface.blit_phys(tex, px * scale, py * scale);
+                if self.opts.xmas {
+                    xmas::draw_stunned_hat(&mut self.sys.surface, px * scale, py * scale);
+                }
                 return;
             }
         }
@@ -742,6 +749,9 @@ impl Game {
             self.sys.surface.blit_phys_solid(tex, px, py, 0xffffffff);
         } else {
             self.sys.surface.blit_phys(tex, px, py);
+        }
+        if self.opts.xmas {
+            xmas::draw_hat(&mut self.sys.surface, super::EPISODE as u32, idx as usize, px, py, s.white);
         }
     }
 
@@ -811,6 +821,11 @@ impl Game {
             self.draw_sprite_slot(list[i]);
             i += 1;
         }
+        // (before the masking: no snow beyond the room's walls)
+        if self.opts.xmas && self.ca_mapon > 0 {
+            let (cx, cy) = (self.cam.originxglobal >> 4, self.cam.originyglobal >> 4);
+            xmas::draw_snow(&mut self.sys.surface, self.rf.snow_time, cx, cy);
+        }
         if self.cam.wide() || self.cam.tall() {
             self.mask_scroll_blocks();
         }
@@ -873,6 +888,7 @@ impl Game {
     /// RF_Refresh: animate, draw, present and calculate tics.
     pub fn rf_refresh(&mut self) {
         self.rf_animate_tiles();
+        self.rf.snow_time = self.rf.snow_time.wrapping_add(self.tics);
         self.draw_playfield();
         self.draw_score_box();
         if let Some(hook) = self.rf.hook {
