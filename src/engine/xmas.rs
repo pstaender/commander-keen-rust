@@ -19,6 +19,8 @@ enum HatKind {
     /// somersault: the top of the head points left / right
     LieLeft,
     LieRight,
+    /// looking down: the hat from above, all over the helmet
+    Down,
     /// the small Keen of the world maps
     Small,
 }
@@ -34,8 +36,8 @@ const KEEN: &[Hat] = &[
     (16, 9, 1, Left), (17, 12, 1, Left), (18, 9, 1, Left), (19, 14, 0, Left), (20, 14, 0, Left),
     (21, 12, 0, Left), (22, 12, -3, Right), (23, 12, 0, Right), (24, 12, 0, Right), (25, 11, -1, Right),
     (26, 12, 0, Right), (27, 12, 0, Right), (28, 10, 0, Right), (29, 9, 0, Right), (30, 13, -2, Right),
-    (31, 15, 0, Right), (32, 15, 0, Right), (33, 14, 0, Right), (34, 13, 0, Right), (35, 12, 0, Right),
-    (36, 12, 0, Right), (37, 15, 0, Right), (38, 9, 0, Right), (39, 12, -1, Right), (43, 19, 1, Left),
+    (31, 15, 0, Right), (32, 15, 0, Right), (33, 14, 0, Right), (34, 13, 0, Right), (35, 12, 0, Down),
+    (36, 12, 1, Down), (37, 15, 0, Right), (38, 9, 0, Right), (39, 12, -1, Right), (43, 19, 1, Left),
     (44, 19, 0, Left), (45, 15, 0, Right), (46, 13, 6, Right), (47, 11, 6, Right), (48, 12, 1, Right),
     (49, 12, 1, Right), (56, 10, 1, Right), (57, 10, 1, Right), (58, 12, 1, Right), (59, 12, 1, Right),
     (60, 9, 0, Right), (61, 13, 0, Left), (62, 17, 0, Right), (63, 12, 1, Left), (64, 12, 1, Left),
@@ -90,9 +92,22 @@ const BIG: &[&str] = &[
     "KWWKWWWWWWWWWWW",
     ".KK............",
 ];
+const DOWN: &[&str] = &[
+    "......KKKKKK....",
+    "....KKRRRRRRKK..",
+    "...KRRRRRRRRRRK.",
+    "..KRDRRRRRRRRRRK",
+    ".KRDRRRRRRRRRRRK",
+    "KWWKRRRRRRRRRRRK",
+    "WWWWKRRRRRRRRRRK",
+    "KWWKWWWWWWWWWWWK",
+    ".KKWWWWWWWWWWWWK",
+    "...KWWW....WWWK.",
+];
 const SMALL: &[&str] = &["...KKKK...", ".KKRRRRK..", "WWKRRRRRK.", "WWKWWWWWWK", ".KWWWWWWWW"];
-/// the pixel of BIG / SMALL that is placed on the helmet's middle and top
+/// the pixel of BIG / DOWN / SMALL that is placed on the helmet's middle and top
 const BIG_AT: (i32, i32) = (9, 1);
+const DOWN_AT: (i32, i32) = (9, 1);
 const SMALL_AT: (i32, i32) = (5, 0);
 
 /// Keen's sprites leaving through a door get darker (number in `KEEN`,
@@ -124,7 +139,11 @@ fn hat_of(episode: u32, idx: usize) -> Option<(Hat, u32)> {
 /// physical (px, py); `white`: as a white shape, like the sprite.
 pub fn draw_hat(s: &mut Surface, episode: u32, idx: usize, px: i32, py: i32, white: bool) {
     let Some(((_, hx, hy, kind), shade)) = hat_of(episode, idx) else { return };
-    let (art, (ax, ay)) = if kind == Small { (SMALL, SMALL_AT) } else { (BIG, BIG_AT) };
+    let (art, (ax, ay)) = match kind {
+        Small => (SMALL, SMALL_AT),
+        Down => (DOWN, DOWN_AT),
+        _ => (BIG, BIG_AT),
+    };
     let (w, h) = (art[0].len() as i32, art.len() as i32);
     let scale = s.scale;
     for (y, row) in art.iter().enumerate() {
@@ -141,7 +160,7 @@ pub fn draw_hat(s: &mut Surface, episode: u32, idx: usize, px: i32, py: i32, whi
             // offset from the anchor, mirrored or turned by 90 degrees
             // (the hat of a lying head sits 2 pixels further out)
             let (dx, dy) = match kind {
-                Right | Small => (x - ax, y - ay),
+                Right | Down | Small => (x - ax, y - ay),
                 Left => (ax - x, y - ay),
                 LieLeft => (y - ay - 2, ax - x),
                 LieRight => (ay + 2 - y, x - ax),
