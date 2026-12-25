@@ -32,7 +32,8 @@ const USAGE: &str = "keenN [options]
                      (gamepad save/load state, load menu page 2, F2/F3)
                      and no extended options
   --xmas             Christmas mode: Keen wears a Santa hat and it snows in
-                     the levels and on the map (not with --classic)
+                     the levels and on the map, to Christmas music (needs a
+                     SoundFont, see --soundfont; not with --classic)
   --classic-view     keep the original 320x200 play field (otherwise it
                      widens to the window's shape, e.g. 16:9)
   --system-shortcuts keep the macOS keyboard shortcuts (Ctrl+arrows switch
@@ -200,6 +201,11 @@ pub fn main(default_dir: &str) {
                 let table = load_instrument_table(audio_pack.as_deref());
                 crate::engine::sound::render_midi_to_wav(&data.audio, n, &sf, &table, 20.0, path)
             }
+            // "xmas:N:file.wav": Christmas song N (--xmas), 60 seconds
+            "xmas" => {
+                let sf = soundfont.clone().or_else(|| crate::engine::sound::find_soundfont(&data_dir)).expect("the Christmas music needs a SoundFont (--soundfont FILE)");
+                crate::engine::sound::render_xmas_to_wav(n, &sf, 60.0, path)
+            }
             "pc" => crate::engine::sound::render_to_wav(&data.audio, None, Some((n, crate::engine::sound::SdMode::PC)), 2.0, path),
             _ => crate::engine::sound::render_to_wav(&data.audio, None, Some((n, crate::engine::sound::SdMode::AdLib)), 2.0, path),
         };
@@ -229,6 +235,9 @@ pub fn main(default_dir: &str) {
     let gfx = Gfx::new(&data.gfx, scale, gfx_pack.as_deref());
     if !opts.classic && soundfont.is_none() {
         soundfont = crate::engine::sound::find_soundfont(&data_dir);
+    }
+    if opts.xmas && soundfont.is_none() {
+        eprintln!("--xmas: no SoundFont (.sf2) found for the Christmas music, playing the original music (see --soundfont)");
     }
     let mut sd = SoundManager::new(&data.audio, sound && !headless, audio_pack.as_deref(), soundfont.as_deref());
     sd.set_episode(match data.episode {

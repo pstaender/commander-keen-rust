@@ -11,6 +11,17 @@ use super::video::Surface;
 use crate::assets::graphics::Image;
 use HatKind::*;
 
+/// The music of the Christmas mode, played instead of the levels' and the
+/// world map's (`SoundManager::start_xmas_music`): MIDI file and its volume
+/// relative to the converted songs. Not in the browser (no SoundFont there).
+#[cfg(not(target_arch = "wasm32"))]
+pub const SONGS: &[(&[u8], f32)] = &[
+    (include_bytes!("../../packs/xmas/jingle-bells.mid"), 0.5),
+    (include_bytes!("../../packs/xmas/jingle_bells_xmas_seq_harry_todd_jinglebells_ht.mid"), 0.6),
+];
+#[cfg(target_arch = "wasm32")]
+pub const SONGS: &[(&[u8], f32)] = &[];
+
 /// How a sprite wears the hat; the tip hangs behind the head.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum HatKind {
@@ -292,6 +303,14 @@ pub fn draw_snow(s: &mut Surface, tics: i32, camx: i32, camy: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn songs_are_midi_files() {
+        for (bytes, _) in SONGS {
+            let m = rustysynth::MidiFile::new(&mut &bytes[..]).expect("MIDI file");
+            assert!(m.get_length() > 60.0);
+        }
+    }
 
     #[test]
     fn hat_tables_are_sorted() {

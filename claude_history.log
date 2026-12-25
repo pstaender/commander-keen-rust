@@ -105,3 +105,9 @@
 - Looking down: a hat seen from above that covers the whole helmet (`Down`).
 - World map: the small Keen's helmet pixels themselves are drawn as the hat
   (`map_hat`), covering the whole helmet in every view.
+- Christmas music: the two MIDI files of packs/xmas are embedded
+  (`xmas::SONGS`) and replace the music of the levels and the world map; one
+  is picked at random (clock, not the game's random numbers) whenever a level
+  or the map starts, and stays through pause and menu. Needs a SoundFont,
+  otherwise (and in the browser) the original songs play; NO MUSIC is
+  respected. `KEEN_RENDER_WAV=xmas:N:file.wav` renders them.

@@ -192,6 +192,14 @@ impl Game {
         }
     }
 
+    /// The music of the current map; with --xmas a Christmas song (not in
+    /// the original).
+    pub fn start_level_music(&mut self) {
+        if !(self.opts.xmas && self.sd.start_xmas_music()) {
+            self.start_music(self.gs.mapon);
+        }
+    }
+
     /// PollControls (0x18413); in multiplayer mode for every Keen, each
     /// with the controls of his player.
     pub fn poll_controls(&mut self) {
@@ -738,7 +746,7 @@ impl Game {
         if EPISODE_NUM != 6 && self.sys.input.last_scan == SC_F1 {
             self.stop_music();
             self.help_screens();
-            self.start_music(self.gs.mapon);
+            self.start_level_music();
             if self.showscorebox {
                 let s = self.scoreobj;
                 let o = &mut self.objs[s];
@@ -799,7 +807,7 @@ impl Game {
                     self.playstate = EX_ABORTGAME;
                 }
                 if self.playstate == EX_STILLPLAYING {
-                    self.start_music(self.gs.mapon);
+                    self.start_level_music();
                 }
                 self.sys.input.clear_keys_down();
                 self.lasttimecount = self.sys.time_count();
@@ -841,7 +849,10 @@ impl Game {
 
     /// PlayLoop (0x18611)
     pub fn play_loop(&mut self) {
-        self.start_music(self.gs.mapon);
+        if self.opts.xmas {
+            self.sd.pick_xmas_song();
+        }
+        self.start_level_music();
         self.jumpheld = false;
         self.upheld = false;
         self.pogoheld = false;

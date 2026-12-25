@@ -531,6 +531,10 @@ pub struct SoundManager {
     /// MIDI music was chosen but is not available (--classic): the
     /// config keeps the choice
     pub midi_requested: bool,
+    /// --xmas: the Christmas song chosen for this level (`xmas::SONGS`), and
+    /// whether it is what plays now (music_on restarts it)
+    xmas_song: usize,
+    xmas_playing: bool,
 }
 
 /// Loudness of a volume setting in percent (squared: closer to how loud it
@@ -644,6 +648,8 @@ impl SoundManager {
             music_volume: 100,
             music_sink_gain: 1.0,
             midi_requested: false,
+            xmas_song: 0,
+            xmas_playing: false,
         };
         let synth = Arc::new(Mutex::new(Synth::new(audio)));
         #[cfg(target_arch = "wasm32")]
@@ -825,6 +831,7 @@ impl SoundManager {
             return;
         }
         self.current_song = Some(n);
+        self.xmas_playing = false;
         if let Some(p) = self.pack.find("music", n, &["ogg", "flac", "mp3", "wav"]) {
             if let (Ok(f), Some(sink)) = (std::fs::File::open(&p), &self.music_sink) {
                 if let Ok(dec) = rodio::Decoder::new_looped(f) {
@@ -850,14 +857,8 @@ impl SoundManager {
             if midi.is_none() && self.music_mode == SmMode::Midi {
                 midi = self.midi_song(n);
             }
-            if let (Some(m), Some(sf)) = (midi, self.soundfont()) {
-                if let (Some(src), Some(sink)) = (midi_source(&sf, &m), &self.music_sink) {
-                    self.music_sink_gain = MIDI_GAIN;
-                    sink.set_volume(vol_gain(self.music_volume) * MIDI_GAIN);
-                    sink.append(src);
-                    sink.play();
-                    return;
-                }
+            if midi.is_some_and(|m| self.play_midi(&m, MIDI_GAIN)) {
+                return;
             }
         }
         let song = self.songs.get(n).cloned();
@@ -868,6 +869,42 @@ impl SoundManager {
             s.al_time_count = 0;
             s.music_on = true;
         });
+    }
+
+    /// Plays a MIDI file through the SoundFont, over and over; false if
+    /// that's not possible.
+    fn play_midi(&mut self, midi: &Arc<rustysynth::MidiFile>, gain: f32) -> bool {
+        let Some(sf) = self.soundfont() else { return false };
+        let (Some(src), Some(sink)) = (midi_source(&sf, midi), &self.music_sink) else { return false };
+        self.music_sink_gain = gain;
+        sink.set_volume(vol_gain(self.music_volume) * gain);
+        sink.append(src);
+        sink.play();
+        true
+    }
+
+    /// --xmas: picks one of the Christmas songs at random (by the clock, the
+    /// game's random numbers stay untouched) for `start_xmas_music`.
+    pub fn pick_xmas_song(&mut self) {
+        let n = super::xmas::SONGS.len().max(1);
+        self.xmas_song = crate::vfs::now_since_epoch().subsec_micros() as usize % n;
+    }
+
+    /// --xmas: plays the picked Christmas song instead of a level's music,
+    /// with AdLib and MIDI music alike. False if it can't be played (no
+    /// SoundFont, in the browser): then the level's own music is used.
+    pub fn start_xmas_music(&mut self) -> bool {
+        self.music_off();
+        if self.music_mode == SmMode::Off {
+            return true;
+        }
+        if self.music_sink.is_none() {
+            return false;
+        }
+        let Some(&(mut bytes, gain)) = super::xmas::SONGS.get(self.xmas_song) else { return false };
+        let Ok(midi) = rustysynth::MidiFile::new(&mut bytes) else { return false };
+        self.xmas_playing = self.play_midi(&Arc::new(midi), MIDI_GAIN * gain);
+        self.xmas_playing
     }
 
     pub fn music_off(&mut self) {
@@ -887,7 +924,9 @@ impl SoundManager {
     }
 
     pub fn music_on(&mut self) {
-        if let Some(n) = self.current_song {
+        if self.xmas_playing {
+            self.start_xmas_music();
+        } else if let Some(n) = self.current_song {
             self.start_music(n);
         }
     }
@@ -915,13 +954,24 @@ pub fn render_to_wav(audio: &Audio, song: Option<usize>, sfx: Option<(usize, SdM
 /// WAV file, like `render_to_wav` (comparing levels and instruments).
 pub fn render_midi_to_wav(audio: &Audio, n: usize, soundfont: &Path, table: &crate::assets::midi::InstrumentTable, seconds: f32, path: &Path) -> std::io::Result<()> {
     let err = |m: &str| std::io::Error::other(m.to_string());
-    let sf = load_soundfont(soundfont).ok_or_else(|| err("no soundfont"))?;
     let song = audio.songs.get(n).ok_or_else(|| err("no such song"))?;
     let bytes = crate::assets::midi::song_to_midi(song, n, table);
+    render_midi_file_to_wav(&bytes, MIDI_GAIN, soundfont, seconds, path)
+}
+
+/// The same for Christmas song `n` (`xmas::SONGS`).
+pub fn render_xmas_to_wav(n: usize, soundfont: &Path, seconds: f32, path: &Path) -> std::io::Result<()> {
+    let (bytes, gain) = super::xmas::SONGS.get(n).ok_or_else(|| std::io::Error::other("no such song"))?;
+    render_midi_file_to_wav(bytes, MIDI_GAIN * gain, soundfont, seconds, path)
+}
+
+fn render_midi_file_to_wav(bytes: &[u8], gain: f32, soundfont: &Path, seconds: f32, path: &Path) -> std::io::Result<()> {
+    let err = |m: &str| std::io::Error::other(m.to_string());
+    let sf = load_soundfont(soundfont).ok_or_else(|| err("no soundfont"))?;
     let midi = Arc::new(rustysynth::MidiFile::new(&mut std::io::Cursor::new(bytes)).map_err(|e| err(&format!("{:?}", e)))?);
     let mut src = midi_source(&sf, &midi).ok_or_else(|| err("synth"))?;
     let total = (SAMPLE_RATE as f32 * seconds) as usize;
-    let buf: Vec<f32> = (0..total).map(|_| (src.next().unwrap_or(0.0) + src.next().unwrap_or(0.0)) * 0.5 * MIDI_GAIN).collect();
+    let buf: Vec<f32> = (0..total).map(|_| (src.next().unwrap_or(0.0) + src.next().unwrap_or(0.0)) * 0.5 * gain).collect();
     write_wav(&buf, path)
 }
 
@@ -999,4 +1049,66 @@ fn write_wav(buf: &[f32], path: &Path) -> std::io::Result<()> {
     out.extend_from_slice(&(data.len() as u32).to_le_bytes());
     out.extend_from_slice(&data);
     std::fs::write(path, out)
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    /// A sound manager without a device: what it plays stays in the sink.
+    fn manager(soundfont: Option<&Path>) -> SoundManager {
+        let song = Song { commands: vec![(0, 0, 1)] };
+        let audio = Audio { pc: Vec::new(), adlib: Vec::new(), songs: vec![song] };
+        let mut sm = SoundManager::new(&audio, false, None, soundfont);
+        // (stands in for the device: clearing a sink waits until it was read)
+        let (sink, mut out) = Sink::new();
+        std::thread::spawn(move || loop {
+            for _ in 0..512 {
+                out.next();
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        });
+        sm.music_sink = Some(sink);
+        sm
+    }
+
+    fn adlib_plays(sm: &SoundManager) -> bool {
+        sm.with(|s| s.music_on).unwrap()
+    }
+
+    #[test]
+    fn xmas_music_needs_a_soundfont_and_respects_no_music() {
+        let mut sm = manager(None);
+        assert!(!sm.start_xmas_music());
+        sm.start_music(0);
+        assert!(adlib_plays(&sm));
+        sm.set_music_mode(SmMode::Off);
+        assert!(sm.start_xmas_music());
+        assert!(!adlib_plays(&sm) && !sm.xmas_playing);
+    }
+
+    /// (skipped without a SoundFont, which isn't in the repository)
+    #[test]
+    fn xmas_music_plays_and_comes_back_after_a_pause() {
+        let Some(sf) = ["Keen4", "Keen5", "Keen6"].iter().find_map(|d| find_soundfont(Path::new(d))) else { return };
+        let mut sm = manager(Some(&sf));
+        for song in 0..crate::engine::xmas::SONGS.len() {
+            sm.xmas_song = song;
+            assert!(sm.start_xmas_music());
+            sm.music_off();
+            sm.music_on();
+            assert!(sm.xmas_playing && sm.xmas_song == song && !adlib_plays(&sm));
+            assert!(!sm.music_sink.as_ref().unwrap().empty());
+        }
+        // the story's or the ending's music is the game's own
+        sm.start_music(0);
+        assert!(adlib_plays(&sm) && !sm.xmas_playing);
+        let mut picked = [false; 2];
+        for _ in 0..200 {
+            sm.pick_xmas_song();
+            picked[sm.xmas_song] = true;
+            std::thread::sleep(Duration::from_micros(7));
+        }
+        assert_eq!(picked, [true; 2]);
+    }
 }

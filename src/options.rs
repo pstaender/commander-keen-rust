@@ -47,6 +47,7 @@ pub struct Options {
     /// second page, F2/F3), no extended mode, no MIDI music and no volume bars
     pub classic: bool,
     /// --xmas: Christmas mode, Keen wears a Santa hat and it snows in the
-    /// levels and on the world map (`engine::xmas`; only drawing, off with --classic)
+    /// levels and on the world map (`engine::xmas`), with Christmas
+    /// music. Only drawing and music, off with --classic
     pub xmas: bool,
 }

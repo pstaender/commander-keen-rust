@@ -184,7 +184,10 @@ runtime and are never committed.
   `KEEN`/`MAPn`, drawn right after the sprite in `draw_sprite_slot`; world map:
   `map_hat` recolors the helmet's pixels) and
   snow in the levels and on the world map (`draw_snow`,
-  `RfState::snow_time`). Drawing only: no game state or game random numbers, demos stay in
+  `RfState::snow_time`). Music: `xmas::SONGS` (`packs/xmas/*.mid`, embedded)
+  through the SoundFont instead of the levels' and the map's songs, picked by
+  the clock in `play_loop` (`start_level_music`), in AdLib mode too; without a
+  SoundFont and in the browser the original songs. Drawing and music only: no game state or game random numbers, demos stay in
   sync. The surface scale is raised to at least `xmas::MIN_SCALE` (cli.rs;
   graphics and pack images are enlarged by `Gfx::new`) so the flakes are
   round; the browser stays at scale 1 (soft-edged pixels).

@@ -1547,7 +1547,7 @@ impl Game {
             self.remove_sprite(ob);
             cur = self.objs[ob].next;
         }
-        self.start_music(self.gs.mapon);
+        self.start_level_music();
         self.tics = 3;
         self.lasttimecount = 3;
         self.sys.set_time_count(3);
