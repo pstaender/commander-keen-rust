@@ -8,6 +8,7 @@
 //! function of the time and the camera, each flake has fixed parameters.
 
 use super::video::Surface;
+use crate::assets::graphics::Image;
 use HatKind::*;
 
 /// How a sprite wears the hat; the tip hangs behind the head.
@@ -21,7 +22,8 @@ enum HatKind {
     LieRight,
     /// looking down: the hat from above, all over the helmet
     Down,
-    /// the small Keen of the world maps
+    /// the small Keen of the world maps, whose helmet itself turns into the
+    /// hat (`map_hat`; only the top of the helmet is used)
     Small,
 }
 
@@ -104,11 +106,9 @@ const DOWN: &[&str] = &[
     ".KKWWWWWWWWWWWWK",
     "...KWWW....WWWK.",
 ];
-const SMALL: &[&str] = &["...KKKK...", ".KKRRRRK..", "WWKRRRRRK.", "WWKWWWWWWK", ".KWWWWWWWW"];
-/// the pixel of BIG / DOWN / SMALL that is placed on the helmet's middle and top
+/// the pixel of BIG / DOWN that is placed on the helmet's middle and top
 const BIG_AT: (i32, i32) = (9, 1);
 const DOWN_AT: (i32, i32) = (9, 1);
-const SMALL_AT: (i32, i32) = (5, 0);
 
 /// Keen's sprites leaving through a door get darker (number in `KEEN`,
 /// brightness of the hat in percent).
@@ -136,11 +136,18 @@ fn hat_of(episode: u32, idx: usize) -> Option<(Hat, u32)> {
 }
 
 /// Draws the hat of sprite `idx` of `episode`, whose top left corner is at
-/// physical (px, py); `white`: as a white shape, like the sprite.
-pub fn draw_hat(s: &mut Surface, episode: u32, idx: usize, px: i32, py: i32, white: bool) {
+/// physical (px, py); `img`: its original graphics (for the small Keen);
+/// `white`: as a white shape, like the sprite.
+pub fn draw_hat(s: &mut Surface, episode: u32, idx: usize, img: Option<&Image>, px: i32, py: i32, white: bool) {
     let Some(((_, hx, hy, kind), shade)) = hat_of(episode, idx) else { return };
     let (art, (ax, ay)) = match kind {
-        Small => (SMALL, SMALL_AT),
+        Small => {
+            let scale = s.scale as i32;
+            for (x, y, rgb) in img.map(|i| map_hat(i, hy as i32)).unwrap_or_default() {
+                s.fill_phys(px + x * scale, py + y * scale, scale, scale, if white { 0xffffff } else { rgb }, 255);
+            }
+            return;
+        }
         Down => (DOWN, DOWN_AT),
         _ => (BIG, BIG_AT),
     };
@@ -172,10 +179,58 @@ pub fn draw_hat(s: &mut Surface, episode: u32, idx: usize, px: i32, py: i32, whi
     }
 }
 
+/// The hat of the small Keen: the pixels of his helmet (from line `top` of
+/// the original sprite on) in red with a white brim, and a pompom at the
+/// left. His head is turned another way in almost every sprite, so this
+/// covers the whole helmet and leaves the face free. (x, y, color).
+fn map_hat(img: &Image, top: i32) -> Vec<(i32, i32, u32)> {
+    const HEAD: i32 = 11; // lines
+    let (w, h) = (img.width as i32, img.height as i32);
+    let inside = |x: i32, y: i32| x >= 0 && x < w && y >= top && y < h.min(top + HEAD);
+    let color = |x: i32, y: i32| if inside(x, y) { img.pixels[(y * w + x) as usize] } else { 255 };
+    // yellow, green, light green
+    let helmet = |x: i32, y: i32| matches!(color(x, y), 14 | 2 | 10);
+    let mut hat = vec![false; (w * h) as usize];
+    let is = |hat: &[bool], x: i32, y: i32| inside(x, y) && hat[(y * w + x) as usize];
+    let spots: Vec<(i32, i32)> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).collect();
+    for &(x, y) in &spots {
+        hat[(y * w + x) as usize] = helmet(x, y);
+    }
+    // the white of the stripes and the black dot on the side: between
+    // helmet pixels (the white of the face isn't)
+    for _ in 0..2 {
+        for &(x, y) in &spots {
+            let between = |(a, b): (i32, i32)| is(&hat, x - a, y - b) && is(&hat, x + a, y + b);
+            if matches!(color(x, y), 0 | 7 | 15) && [(1, 0), (0, 1), (1, 1), (1, -1)].into_iter().any(between) {
+                hat[(y * w + x) as usize] = true;
+            }
+        }
+    }
+    let on = |x: i32, y: i32| is(&hat, x, y);
+    let mut out: Vec<(i32, i32, u32)> = Vec::new();
+    let (mut left, mut first) = (w, h);
+    for &(x, y) in spots.iter().filter(|p| on(p.0, p.1)) {
+        out.push((x, y, if on(x, y + 1) { 0xff5555 } else { 0xffffff }));
+        (left, first) = (left.min(x), first.min(y));
+    }
+    if out.is_empty() {
+        return out;
+    }
+    for (y, row) in [".KK.", "KWWK", "KWWK", ".KK."].iter().enumerate() {
+        for (x, c) in row.bytes().enumerate() {
+            let (x, y) = (left - 3 + x as i32, first + 1 + y as i32);
+            if c != b'.' && !on(x, y) {
+                out.push((x, y, if c == b'W' { 0xffffff } else { 0 }));
+            }
+        }
+    }
+    out
+}
+
 /// `draw_hat` for a sprite texture of its own (multiplayer: the dazed Keen
 /// of Keen 6, drawn in every episode).
 pub fn draw_stunned_hat(s: &mut Surface, px: i32, py: i32) {
-    draw_hat(s, 6, 39, px, py, false);
+    draw_hat(s, 6, 39, None, px, py, false);
 }
 
 /// The picture is drawn at least this much finer than the original's 320x200
@@ -299,13 +354,36 @@ mod tests {
     }
 
     #[test]
+    fn map_hat_covers_the_helmet_not_the_face() {
+        use crate::assets::graphics::TRANSPARENT as T;
+        // helmet with a stripe, face in the lower middle
+        #[rustfmt::skip]
+        let pixels = vec![
+            T, 14, 2, 15, 2, 14, T,
+            14, 14, 2, 15, 2, 14, 14,
+            14, 15, 15, 15, 15, 15, 14,
+            T, 15, 15, 15, 15, 15, T,
+        ];
+        let hat = map_hat(&Image { width: 7, height: 4, pixels: pixels.clone() }, 0);
+        let covered = |x: i32, y: i32| hat.iter().any(|p| (p.0, p.1) == (x, y));
+        for (i, &c) in pixels.iter().enumerate() {
+            let (x, y) = (i as i32 % 7, i as i32 / 7);
+            if matches!(c, 14 | 2) {
+                assert!(covered(x, y), "{} {}", x, y);
+            }
+        }
+        assert!(covered(3, 0) && covered(3, 1));
+        assert!((1..6).all(|x| !covered(x, 3)));
+    }
+
+    #[test]
     fn hat_and_snow_change_pixels() {
         let mut s = Surface::new(2);
-        draw_hat(&mut s, 6, 6, 40, 40, false);
+        draw_hat(&mut s, 6, 6, None, 40, 40, false);
         assert!(s.px.contains(&0xffff5555));
         // partly off the screen
-        draw_hat(&mut s, 6, 6, -10, -5, false);
-        draw_hat(&mut s, 6, 6, 639, 399, true);
+        draw_hat(&mut s, 6, 6, None, -10, -5, false);
+        draw_hat(&mut s, 6, 6, None, 639, 399, true);
         let before = s.px.clone();
         draw_snow(&mut s, 700, 0, 0);
         assert!(before != s.px);

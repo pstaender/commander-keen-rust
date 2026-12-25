@@ -751,7 +751,7 @@ impl Game {
             self.sys.surface.blit_phys(tex, px, py);
         }
         if self.opts.xmas {
-            xmas::draw_hat(&mut self.sys.surface, super::EPISODE as u32, idx as usize, px, py, s.white);
+            xmas::draw_hat(&mut self.sys.surface, super::EPISODE as u32, idx as usize, self.data.gfx.sprites.get(idx as usize), px, py, s.white);
         }
     }
 

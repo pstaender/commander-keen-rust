@@ -181,7 +181,8 @@ runtime and are never committed.
   New non-original features should respect it.
 - `--xmas` (`Options::xmas`, `src/engine/xmas.rs`, off with `--classic`):
   Santa hat on Keen's sprites (`draw_hat`, position per sprite number in
-  `KEEN`/`MAPn`, drawn right after the sprite in `draw_sprite_slot`) and
+  `KEEN`/`MAPn`, drawn right after the sprite in `draw_sprite_slot`; world map:
+  `map_hat` recolors the helmet's pixels) and
   snow in the levels and on the world map (`draw_snow`,
   `RfState::snow_time`). Drawing only: no game state or game random numbers, demos stay in
   sync. The surface scale is raised to at least `xmas::MIN_SCALE` (cli.rs;

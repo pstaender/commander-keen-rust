@@ -103,3 +103,5 @@
   at the top of the helmet and ends above the eyes.
   Where Keen looks up (or shrugs, shoots up) it sits higher, off his eyes.
 - Looking down: a hat seen from above that covers the whole helmet (`Down`).
+- World map: the small Keen's helmet pixels themselves are drawn as the hat
+  (`map_hat`), covering the whole helmet in every view.
